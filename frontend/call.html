@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>StreamHub — Video Call</title>
+<!--
+  TASK 6 — VoIP video calls + screen share + local recording.
+
+  Uses PeerJS (https://peerjs.com) with its free public PeerServer Cloud
+  Service for "signaling" — the step where two browsers find each other
+  before they can connect directly. No account or API key needed.
+
+  IMPORTANT CAVEATS (documented here for your report/viva):
+
+  1. SCREEN SHARE SCOPE: the spec says "share a YouTube website." Browsers
+     deliberately do not let any website restrict WHAT a user shares when
+     they click "Share screen" — the picker always shows the user's full
+     choice of tabs/windows/entire screen, decided by the user, not the
+     page. This is a browser privacy protection, not something that can
+     be coded around. This page implements general screen sharing (via
+     getDisplayMedia), which fully supports the use case described —
+     the user just picks their YouTube tab themselves from the native
+     picker that appears.
+
+  2. RECORDING: uses the browser's built-in MediaRecorder API to record
+     the call locally and triggers a real download — no server upload,
+     no third-party recording service. This matches "save the recorded
+     file locally" exactly as specified.
+
+  3. NETWORK RELIABILITY: peer-to-peer connections can fail to establish
+     directly if either side is behind certain restrictive network setups
+     (common on some corporate/college WiFi, mobile carrier NAT, etc.).
+     This is a fundamental limitation of WebRTC without a paid TURN relay
+     service, not a bug in this code. Testing on the same WiFi network
+     (e.g. two browser tabs on one computer, or two devices on the same
+     home WiFi) is the most reliable way to demo this.
+-->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --ink: #f5f3ee;
+    --bg: #15141a;
+    --panel: #1d1c24;
+    --line: #2c2b35;
+    --accent: #e0533d;
+    --accent-soft: #3a2420;
+    --muted: #9a96a8;
+    --good: #4caf7d;
+    --danger: #d9534f;
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    line-height: 1.5;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .logo { font-weight: 800; font-size: 19px; color: var(--accent); }
+  .back-link { color: var(--muted); font-size: 13px; text-decoration: none; }
+  .back-link:hover { color: var(--ink); }
+
+  .wrap {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px 20px 60px;
+  }
+
+  .id-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+
+  .id-card label {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .id-display {
+    font-family: monospace;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 4px 0 12px;
+    word-break: break-all;
+  }
+
+  input[type="text"] {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 9px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    width: 100%;
+    margin-bottom: 8px;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    border: none;
+    border-radius: 7px;
+    padding: 9px 16px;
+    cursor: pointer;
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+
+  button.primary { background: var(--accent); color: #fff; border: none; }
+  button.danger { background: var(--danger); color: #fff; border: none; }
+  button:hover { opacity: 0.85; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 16px 0;
+  }
+
+  .video-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .video-box {
+    background: #000;
+    border-radius: var(--radius);
+    overflow: hidden;
+    position: relative;
+    aspect-ratio: 16/10;
+  }
+
+  .video-box video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .video-label {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    background: rgba(0,0,0,0.6);
+    color: #fff;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+
+  .status {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .status.connected { color: var(--good); }
+  .status.error { color: var(--danger); }
+
+  @media (max-width: 600px) {
+    .video-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">StreamHub</div>
+  <a href="videos.html" class="back-link">&larr; Back to videos</a>
+</div>
+
+<div class="wrap">
+  <h1 style="font-size:22px; margin-bottom:4px;">Video Call</h1>
+  <p style="color:var(--muted); font-size:13.5px; margin-top:0;">Share your ID with a friend, or enter theirs to call them.</p>
+
+  <div class="id-card">
+    <label>Your call ID</label>
+    <div class="id-display" id="myIdDisplay">Connecting…</div>
+    <label>Friend's call ID</label>
+    <input type="text" id="remoteIdInput" placeholder="Paste their call ID here" />
+    <button class="primary" id="callBtn" disabled>Call</button>
+  </div>
+
+  <div class="status" id="statusText">Initializing…</div>
+
+  <div class="video-grid">
+    <div class="video-box">
+      <video id="localVideo" autoplay playsinline muted></video>
+      <div class="video-label">You</div>
+    </div>
+    <div class="video-box">
+      <video id="remoteVideo" autoplay playsinline></video>
+      <div class="video-label">Friend</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="hangupBtn" class="danger" disabled>Hang up</button>
+    <button id="shareScreenBtn" disabled>Share screen</button>
+    <button id="recordBtn" disabled>⏺ Start recording</button>
+  </div>
+
+  <p style="font-size:12px; color:var(--muted);">
+    "Share screen" opens your browser's own picker — choose any tab (e.g. a YouTube tab), window, or your full screen to share it with your friend.
+    Recording saves a video file to your downloads when you stop it — nothing is uploaded anywhere.
+  </p>
+</div>
+
+<script>
+const statusText = document.getElementById("statusText");
+const myIdDisplay = document.getElementById("myIdDisplay");
+const remoteIdInput = document.getElementById("remoteIdInput");
+const callBtn = document.getElementById("callBtn");
+const hangupBtn = document.getElementById("hangupBtn");
+const shareScreenBtn = document.getElementById("shareScreenBtn");
+const recordBtn = document.getElementById("recordBtn");
+const localVideo = document.getElementById("localVideo");
+const remoteVideo = document.getElementById("remoteVideo");
+
+let peer = null;
+let localStream = null;
+let currentCall = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let isRecording = false;
+let cameraTrack = null; // kept so we can switch back after screen share
+
+function setStatus(text, kind) {
+  statusText.textContent = text;
+  statusText.className = "status" + (kind ? " " + kind : "");
+}
+
+async function init() {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    localVideo.srcObject = localStream;
+    cameraTrack = localStream.getVideoTracks()[0];
+  } catch (err) {
+    setStatus("Could not access camera/microphone: " + err.message, "error");
+    return;
+  }
+
+  // PeerJS's default free cloud signaling server — no account/key needed.
+  peer = new Peer();
+
+  peer.on("open", (id) => {
+    myIdDisplay.textContent = id;
+    callBtn.disabled = false;
+    setStatus("Ready. Share your ID above, or enter a friend's ID to call them.");
+  });
+
+  peer.on("error", (err) => {
+    setStatus("Connection error: " + err.type, "error");
+  });
+
+  // Someone is calling US.
+  peer.on("call", (call) => {
+    setStatus("Incoming call… answering automatically.");
+    call.answer(localStream);
+    wireUpCall(call);
+  });
+}
+
+function wireUpCall(call) {
+  currentCall = call;
+  call.on("stream", (remoteStream) => {
+    remoteVideo.srcObject = remoteStream;
+    setStatus("Connected.", "connected");
+    hangupBtn.disabled = false;
+    shareScreenBtn.disabled = false;
+    recordBtn.disabled = false;
+  });
+  call.on("close", endCallCleanup);
+  call.on("error", (err) => setStatus("Call error: " + err, "error"));
+}
+
+callBtn.onclick = () => {
+  const remoteId = remoteIdInput.value.trim();
+  if (!remoteId) return;
+  setStatus("Calling " + remoteId + "…");
+  const call = peer.call(remoteId, localStream);
+  wireUpCall(call);
+};
+
+hangupBtn.onclick = () => {
+  if (currentCall) currentCall.close();
+  endCallCleanup();
+};
+
+function endCallCleanup() {
+  remoteVideo.srcObject = null;
+  hangupBtn.disabled = true;
+  shareScreenBtn.disabled = true;
+  recordBtn.disabled = true;
+  setStatus("Call ended.");
+  if (isRecording) stopRecording();
+}
+
+// ---- Screen sharing -----------------------------------------------------
+// Opens the browser's NATIVE picker (tabs/windows/screen) — the user
+// chooses what to share, e.g. a YouTube tab. A page cannot pre-select
+// or restrict this choice; that's intentional browser-level privacy
+// protection against sites silently spying on arbitrary tabs.
+shareScreenBtn.onclick = async () => {
+  if (shareScreenBtn.textContent.includes("Stop")) {
+    // Switch back to camera.
+    if (cameraTrack && currentCall) {
+      const sender = currentCall.peerConnection.getSenders().find(s => s.track && s.track.kind === "video");
+      if (sender) sender.replaceTrack(cameraTrack);
+    }
+    localVideo.srcObject = localStream;
+    shareScreenBtn.textContent = "Share screen";
+    return;
+  }
+
+  try {
+    const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    const screenTrack = screenStream.getVideoTracks()[0];
+
+    if (currentCall) {
+      const sender = currentCall.peerConnection.getSenders().find(s => s.track && s.track.kind === "video");
+      if (sender) sender.replaceTrack(screenTrack);
+    }
+    localVideo.srcObject = screenStream;
+    shareScreenBtn.textContent = "Stop sharing";
+
+    // If the user stops sharing via the browser's own UI (not our
+    // button), switch back automatically.
+    screenTrack.onended = () => {
+      if (cameraTrack && currentCall) {
+        const sender = currentCall.peerConnection.getSenders().find(s => s.track && s.track.kind === "video");
+        if (sender) sender.replaceTrack(cameraTrack);
+      }
+      localVideo.srcObject = localStream;
+      shareScreenBtn.textContent = "Share screen";
+    };
+  } catch (err) {
+    // User cancelled the picker — not an error worth alarming over.
+    console.warn("Screen share cancelled or failed:", err.message);
+  }
+};
+
+// ---- Recording ------------------------------------------------------------
+// Records the call (your video + the remote video, composited) using the
+// browser's built-in MediaRecorder API, then triggers a real local file
+// download when stopped. Nothing is uploaded to any server.
+recordBtn.onclick = () => {
+  if (!isRecording) startRecording();
+  else stopRecording();
+};
+
+function startRecording() {
+  // Composite local + remote video onto a canvas so both appear in one
+  // recorded file (MediaRecorder records one stream, not multiple
+  // <video> elements at once).
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 480;
+  const ctx = canvas.getContext("2d");
+
+  function drawFrame() {
+    if (!isRecording) return;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (localVideo.readyState >= 2) ctx.drawImage(localVideo, 0, 0, 640, 480);
+    if (remoteVideo.readyState >= 2) ctx.drawImage(remoteVideo, 640, 0, 640, 480);
+    requestAnimationFrame(drawFrame);
+  }
+
+  const canvasStream = canvas.captureStream(30);
+
+  // Mix audio from both local and remote streams into the recording.
+  const audioCtx = new AudioContext();
+  const destination = audioCtx.createMediaStreamDestination();
+  [localStream, remoteVideo.srcObject].forEach((stream) => {
+    if (stream && stream.getAudioTracks().length) {
+      const source = audioCtx.createMediaStreamSource(stream);
+      source.connect(destination);
+    }
+  });
+  destination.stream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
+
+  recordedChunks = [];
+  mediaRecorder = new MediaRecorder(canvasStream, { mimeType: "video/webm" });
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) recordedChunks.push(e.data);
+  };
+  mediaRecorder.onstop = saveRecording;
+
+  isRecording = true;
+  drawFrame();
+  mediaRecorder.start();
+  recordBtn.textContent = "⏹ Stop recording";
+  setStatus("Recording…", "connected");
+}
+
+function stopRecording() {
+  isRecording = false;
+  if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+  recordBtn.textContent = "⏺ Start recording";
+}
+
+function saveRecording() {
+  const blob = new Blob(recordedChunks, { type: "video/webm" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `streamhub-call-${Date.now()}.webm`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+init();
+</script>
+</body>
+</html>

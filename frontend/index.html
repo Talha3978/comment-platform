@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Global Comments</title>
+<style>
+  :root {
+    --ink: #1c1b1a;
+    --paper: #faf7f2;
+    --line: #e3ddd2;
+    --accent: #b5512c;
+    --accent-soft: #f2e3da;
+    --muted: #8a8377;
+    --danger: #a93226;
+    --good: #3c7a5e;
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+    line-height: 1.5;
+  }
+
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+  }
+
+  header {
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 18px;
+    margin-bottom: 28px;
+  }
+
+  .eyebrow {
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    font-size: 30px;
+    margin: 0 0 6px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .sub {
+    color: var(--muted);
+    font-size: 14.5px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .composer {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 32px;
+  }
+
+  .composer textarea {
+    width: 100%;
+    min-height: 70px;
+    border: none;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 15px;
+    color: var(--ink);
+    background: transparent;
+    outline: none;
+    padding: 4px 2px;
+  }
+
+  .composer-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 10px;
+    flex-wrap: wrap;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  input[type="text"], select {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  .name-field { width: 130px; }
+  .city-field { width: 130px; }
+
+  button {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13.5px;
+    font-weight: 600;
+    border: none;
+    border-radius: 7px;
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+
+  button:hover { opacity: 0.85; }
+  button:active { opacity: 0.7; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-post {
+    background: var(--ink);
+    color: var(--paper);
+    margin-left: auto;
+  }
+
+  .post-error {
+    color: var(--danger);
+    font-size: 13px;
+    margin-top: 8px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    display: none;
+  }
+
+  .comment {
+    border-bottom: 1px solid var(--line);
+    padding: 18px 2px;
+  }
+
+  .comment:last-child { border-bottom: none; }
+
+  .meta {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .username {
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  .city {
+    color: var(--accent);
+    font-size: 12.5px;
+  }
+
+  .city::before { content: "· "; color: var(--line); }
+
+  .lang-tag {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-left: auto;
+  }
+
+  .comment-text {
+    font-size: 16px;
+    margin: 4px 0 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .translation {
+    font-size: 14.5px;
+    color: var(--good);
+    background: #eef5f0;
+    border-left: 3px solid var(--good);
+    padding: 8px 10px;
+    margin: 8px 0;
+    border-radius: 0 6px 6px 0;
+    display: none;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .vote-btn {
+    background: none;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .vote-btn.active-like {
+    border-color: var(--good);
+    color: var(--good);
+    background: #eef5f0;
+  }
+
+  .vote-btn.active-dislike {
+    border-color: var(--danger);
+    color: var(--danger);
+    background: #faeae8;
+  }
+
+  .translate-btn {
+    background: none;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
+
+  select.lang-select {
+    border-radius: 999px;
+    padding: 5px 8px;
+    font-size: 12.5px;
+  }
+
+  .removed-banner {
+    background: #faeae8;
+    border: 1px dashed var(--danger);
+    color: var(--danger);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font-size: 13px;
+    margin: 10px 0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 40px 0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 14px;
+  }
+
+  .hint {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 4px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  @media (max-width: 768px) {
+    .wrap {
+      padding: 28px 16px 60px;
+    }
+    h1 {
+      font-size: 26px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .wrap {
+      padding: 20px 14px 50px;
+    }
+    h1 {
+      font-size: 22px;
+    }
+    .sub {
+      font-size: 13px;
+    }
+    .composer-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .name-field, .city-field, #commentLang {
+      width: 100%;
+    }
+    .btn-post {
+      margin-left: 0;
+      width: 100%;
+      padding: 10px 16px;
+    }
+    .meta {
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+    .lang-tag {
+      margin-left: 0;
+    }
+    .actions {
+      flex-wrap: wrap;
+      row-gap: 8px;
+    }
+    .comment-text {
+      font-size: 15px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <a href="videos.html" style="font-size:12px;color:var(--muted);text-decoration:none;display:inline-block;margin-bottom:10px;">&larr; Back to videos</a>
+    <div class="eyebrow">Comments · Any language welcome</div>
+    <h1>Discussion</h1>
+    <div class="sub">Post in your own language. Translate anyone else's with one click.</div>
+  </header>
+
+  <div class="composer">
+    <textarea id="commentText" placeholder="Write a comment in any language…"></textarea>
+    <div class="composer-row">
+      <input type="text" id="username" class="name-field" placeholder="Your name" value="guest_user" />
+      <input type="text" id="city" class="city-field" placeholder="Your city" value="Patna" />
+      <select id="commentLang">
+        <option value="en">English</option>
+        <option value="hi">हिन्दी</option>
+        <option value="es">Español</option>
+        <option value="fr">Français</option>
+        <option value="ja">日本語</option>
+        <option value="ar">العربية</option>
+        <option value="de">Deutsch</option>
+        <option value="zh">中文</option>
+      </select>
+      <button class="btn-post" id="postBtn">Post comment</button>
+    </div>
+    <div class="post-error" id="postError"></div>
+    <div class="hint">Comments with HTML/script characters (&lt; &gt; { } | \ ^ `) are blocked automatically. A comment is removed once it receives 2 dislikes.</div>
+  </div>
+
+  <div id="commentList"></div>
+</div>
+
+<script>
+const API_BASE = (location.hostname === "localhost" || location.protocol === "file:")
+  ? "http://localhost:4000/api"
+  : "/api";
+const POST_ID = new URLSearchParams(window.location.search).get("postId") || "post-101";
+const USER_ID = localStorage.getItem("demo_user_id") || (() => {
+  const id = "u_" + Math.random().toString(36).slice(2, 10);
+  localStorage.setItem("demo_user_id", id);
+  return id;
+})();
+
+const LANG_NAMES = {
+  en: "English", hi: "हिन्दी", es: "Español", fr: "Français",
+  ja: "日本語", ar: "العربية", de: "Deutsch", zh: "中文"
+};
+
+const listEl = document.getElementById("commentList");
+const postBtn = document.getElementById("postBtn");
+const postError = document.getElementById("postError");
+
+async function fetchComments() {
+  const res = await fetch(`${API_BASE}/comments?postId=${POST_ID}`);
+  const data = await res.json();
+  renderComments(data.comments || []);
+}
+
+function renderComments(comments) {
+  if (!comments.length) {
+    listEl.innerHTML = `<div class="empty">No comments yet — be the first to say something.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = comments.map(c => {
+    const liked = c.likedBy.includes(USER_ID);
+    const disliked = c.dislikedBy.includes(USER_ID);
+    return `
+      <div class="comment" data-id="${c.id}">
+        <div class="meta">
+          <span class="username">${escapeHtml(c.username)}</span>
+          <span class="city">${escapeHtml(c.city)}</span>
+          <span class="lang-tag">${LANG_NAMES[c.language] || c.language}</span>
+        </div>
+        <div class="comment-text">${escapeHtml(c.text)}</div>
+        <div class="translation" id="translation-${c.id}"></div>
+        <div class="actions">
+          <button class="vote-btn ${liked ? 'active-like' : ''}" onclick="handleLike(${c.id})">
+            👍 <span>${c.likes}</span>
+          </button>
+          <button class="vote-btn ${disliked ? 'active-dislike' : ''}" onclick="handleDislike(${c.id})">
+            👎 <span>${c.dislikes}</span>
+          </button>
+          <select class="lang-select" id="lang-select-${c.id}">
+            ${Object.entries(LANG_NAMES).map(([code, name]) =>
+              `<option value="${code}">${name}</option>`).join("")}
+          </select>
+          <button class="translate-btn" onclick="handleTranslate(${c.id})">Translate</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+async function handlePost() {
+  const text = document.getElementById("commentText").value.trim();
+  const username = document.getElementById("username").value.trim() || "anonymous";
+  const city = document.getElementById("city").value.trim() || "Unknown";
+  const language = document.getElementById("commentLang").value;
+
+  postError.style.display = "none";
+  postBtn.disabled = true;
+
+  try {
+    const res = await fetch(`${API_BASE}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ postId: POST_ID, username, city, text, language })
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      postError.textContent = data.error || "Something went wrong.";
+      postError.style.display = "block";
+      return;
+    }
+
+    document.getElementById("commentText").value = "";
+    await fetchComments();
+  } catch (err) {
+    postError.textContent = "Could not reach the server. Is the backend running on port 4000?";
+    postError.style.display = "block";
+  } finally {
+    postBtn.disabled = false;
+  }
+}
+
+async function handleLike(id) {
+  await fetch(`${API_BASE}/comments/${id}/like`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: USER_ID })
+  });
+  fetchComments();
+}
+
+async function handleDislike(id) {
+  const res = await fetch(`${API_BASE}/comments/${id}/dislike`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: USER_ID })
+  });
+  const data = await res.json();
+  if (data.autoRemoved) {
+    const node = document.querySelector(`.comment[data-id="${id}"]`);
+    if (node) {
+      node.innerHTML = `<div class="removed-banner">This comment was automatically removed after receiving 2 dislikes.</div>`;
+    }
+    setTimeout(fetchComments, 1400);
+  } else {
+    fetchComments();
+  }
+}
+
+async function handleTranslate(id) {
+  const targetLang = document.getElementById(`lang-select-${id}`).value;
+  const box = document.getElementById(`translation-${id}`);
+  box.style.display = "block";
+  box.textContent = "Translating…";
+
+  try {
+    const res = await fetch(`${API_BASE}/comments/${id}/translate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetLang })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      box.textContent = data.error || "Translation failed.";
+      return;
+    }
+    box.textContent = `🌐 ${data.translated}`;
+  } catch (err) {
+    box.textContent = "Could not reach the translation service.";
+  }
+}
+
+postBtn.addEventListener("click", handlePost);
+fetchComments();
+</script>
+</body>
+</html>
